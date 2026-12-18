@@ -153,8 +153,8 @@ def _sign_in(auth_mgr: AuthManager, username: str, password: str) -> tuple[bool,
         session = auth_mgr.authenticate(username, password)
     except ValueError as exc:
         return False, str(exc)
-    except Exception:
-        return False, "Authentication service temporarily unavailable. Please verify database connection."
+    except Exception as exc:
+        return False, f"Authentication service temporarily unavailable: {exc}"
     _activate_session(session)
     return True, ""
 
@@ -172,8 +172,8 @@ def _sign_up(
         session = auth_mgr.register_user(username, display_name, password)
     except ValueError as exc:
         return False, str(exc)
-    except Exception:
-        return False, "Account registration unavailable. Please verify database connection."
+    except Exception as exc:
+        return False, f"Account registration unavailable: {exc}"
     _activate_session(session)
     return True, ""
 

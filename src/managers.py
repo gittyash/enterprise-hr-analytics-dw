@@ -65,6 +65,13 @@ class AuthManager(DatabaseConnection):
         with self._lock:
             if AuthManager._rbac_ready:
                 return
+            try:
+                cnt_row = self.fetch_one("SELECT COUNT(*) AS cnt FROM hr_oltp.app_users")
+                if cnt_row and int(cnt_row["cnt"] or 0) >= len(self._DEFAULT_USERS):
+                    AuthManager._rbac_ready = True
+                    return
+            except Exception:
+                pass
             self.execute_query(
                 """
                 CREATE TABLE IF NOT EXISTS hr_oltp.roles (
