@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 from datetime import date
+import hashlib
 import importlib
 import inspect
+from pathlib import Path
 import re
 from typing import Any
 
 import altair as alt
 import streamlit as st
 
+import src.db_manager as _src_db_manager
 from src.db_manager import DatabaseConnection
 import src.managers as _src_managers
 import src.models as _src_models
@@ -23,7 +26,19 @@ from src.managers import (
 )
 from src.models import ADMIN_ROLE, HR_ROLE, VALID_PROJECT_STATUSES, VIEWER_ROLE, UserSession
 
-_APP_CODE_VER = "2026-12-18-v12"
+
+def _compute_backend_ver() -> str:
+    """Hash backend module sources so any code push auto-invalidates cache_resource."""
+    hasher = hashlib.sha1()
+    root = Path(__file__).resolve().parent / "src"
+    for fname in ("db_manager.py", "models.py", "managers.py"):
+        fpath = root / fname
+        if fpath.exists():
+            hasher.update(fpath.read_bytes())
+    return hasher.hexdigest()[:12]
+
+
+_APP_CODE_VER = _compute_backend_ver()
 _STRETCH_KW: dict[str, Any] = (
     {"width": "stretch"}
     if "width" in inspect.signature(st.form_submit_button).parameters
@@ -320,6 +335,10 @@ def get_managers(
     stale Manager code cached across git pushes.
     """
     _ = code_ver
+    global DatabaseConnection
+    importlib.invalidate_caches()
+    importlib.reload(_src_db_manager)
+    DatabaseConnection = _src_db_manager.DatabaseConnection
     importlib.reload(_src_models)
     importlib.reload(_src_managers)
     st.cache_data.clear()
@@ -1341,6 +1360,9 @@ def render_hr_operations(
 def main() -> None:
     _init_auth_state()
     auth_mgr, emp_mgr, proj_mgr, rev_mgr, analytics_mgr = get_managers()
+    if not hasattr(auth_mgr, "register_user") or not hasattr(auth_mgr, "refresh_session"):
+        get_managers.clear()
+        auth_mgr, emp_mgr, proj_mgr, rev_mgr, analytics_mgr = get_managers()
     curr_user = _current_user()
     if curr_user is None:
         render_login_gate(auth_mgr)
